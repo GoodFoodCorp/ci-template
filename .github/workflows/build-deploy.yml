@@ -337,4 +337,4 @@ jobs:
           [ "$CUR" = "$WANT" ] || { echo "Le cluster n'a pas synchronisé $WANT"; exit 1; }
 
           # 2. Puis le déploiement doit devenir prêt.
-          kubectl -n goodfood-dev rollout status deploy/"$APP" --timeout=300s
+          kubectl -n goodfood-dev rollout status deploy/"$APP" --timeout=600s
