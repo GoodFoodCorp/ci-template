@@ -11,11 +11,11 @@ name: CI Docker
 
 on:
   push:
-    branches: [main]
+    branches: [develop]
 
 jobs:
   build:
-    uses: GoodFoodCorp/ci-template/.github/workflows/build-deploy.yml@main
+    uses: GoodFoodCorp/ci-template/.github/workflows/build-deploy.yml@v1
     with:
       app_name: "order-service"
       test_image: "golang:1.26"
@@ -32,7 +32,8 @@ jobs:
 | `build_args` | `""` | Valeurs de build, une `CLÉ=valeur` par ligne (valeurs publiques uniquement : elles finissent dans l'image) |
 | `test_image` | `""` | Image dans laquelle les tests tournent |
 | `test_command` | `""` | Commande de tests ; vide = pas de job de tests |
-| `fail_on_vulnerabilities` | `true` | Bloque la publication si Trivy trouve une faille CRITICAL corrigeable |
+| `fail_on_vulnerabilities` | `true` | Bloque la publication si Trivy trouve une faille CRITICAL corrigeable (image, dépendances) ou un secret committé |
+| `publish` | `true` | `false` = vérification seule (pull request) : pas de tag, de push ni de mise à jour GitOps |
 
 Exemples de `test_command` :
 
@@ -45,9 +46,28 @@ Exemples de `test_command` :
 
 ## Déroulé
 
-1. **test** : tests du service (sauté si `test_command` est vide).
-2. **build-and-push** : uniquement si les tests passent. L'image est construite
-   localement, scannée par Trivy, puis poussée avec le nouveau tag `vX.X.X` et
-   `latest`.
-3. **update-gitops** : remplace l'image dans
+1. **scan-code** : Trivy sur le code (dépendances vulnérables, secrets committés).
+2. **test** : tests du service (sauté si `test_command` est vide).
+3. **build-and-push** : uniquement si les deux jobs précédents passent. L'image
+   est construite localement, scannée par Trivy, puis poussée avec le nouveau
+   tag `vX.X.X` et `latest`.
+4. **update-gitops** : remplace l'image dans
    `apps/back/<app_name>/deployment.yaml` par le tag immuable `vX.X.X`.
+
+Avec `publish: false`, seuls les jobs 1 à 3 tournent, sans tag ni push.
+
+## Pull requests
+
+Chaque service a un second workflow `pr.yml` qui appelle ce template avec
+`publish: false` sur `pull_request`. Combiné à une règle de protection de
+branche (check requis), il empêche de merger du code qui ne passe pas les
+tests ou les scans.
+
+## Versions du template
+
+Les services doivent référencer un tag (`@v1`) plutôt que `@main`. Les
+correctifs compatibles déplacent `v1` ; une rupture crée `v2`.
+
+```
+git tag -f v1 && git push -f origin v1
+```

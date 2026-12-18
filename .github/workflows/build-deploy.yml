@@ -33,15 +33,49 @@ on:
         required: false
         type: boolean
         default: true
+      # false = vérification seule (pull request) : tests, build et scans, mais
+      # ni tag, ni push d'image, ni mise à jour du GitOps.
+      publish:
+        required: false
+        type: boolean
+        default: true
+    # Facultatifs pour permettre l'appel depuis une pull request (sans secrets,
+    # notamment depuis un fork) ; ils ne servent que lorsque publish = true.
     secrets:
       REGISTRY_USERNAME:
-        required: true
+        required: false
       REGISTRY_PASSWORD:
-        required: true
+        required: false
       ORG_PIPELINE_TOKEN:
-        required: true
+        required: false
+
+permissions:
+  contents: read
+
+# Un seul run à la fois par service et par branche. Une PR annule le run
+# précédent ; une publication, elle, n'est jamais interrompue en cours de route.
+concurrency:
+  group: ci-${{ inputs.app_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.publish }}
 
 jobs:
+  # Scan du code et des dépendances (vulnérabilités + secrets committés),
+  # en parallèle des tests. Même politique de blocage que le scan d'image.
+  scan-code:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout du code applicatif
+        uses: actions/checkout@v4
+
+      - name: Scan des dépendances et des secrets (Trivy fs)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: ${{ inputs.fail_on_vulnerabilities && '1' || '0' }}
+
   test:
     if: inputs.test_command != ''
     runs-on: ubuntu-latest
@@ -54,9 +88,9 @@ jobs:
         run: ${{ inputs.test_command }}
 
   build-and-push:
-    needs: test
-    # Runs when the tests passed, or when the service declares none.
-    if: always() && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    needs: [test, scan-code]
+    # Runs when the tests passed (or the service declares none) and the code scan passed.
+    if: always() && needs.scan-code.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
       new_tag: ${{ steps.versioning.outputs.new_tag }}
@@ -64,7 +98,7 @@ jobs:
       - name: Checkout du code applicatif
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.ORG_PIPELINE_TOKEN }}
+          token: ${{ secrets.ORG_PIPELINE_TOKEN || github.token }}
           fetch-depth: 0 # Récupère l'historique complet pour trouver les tags
 
       - name: Formater le nom de l'image en minuscules
@@ -78,6 +112,7 @@ jobs:
       # -------------------------------------------------------------
       - name: Calculer et publier le nouveau tag vX.X.X
         id: versioning
+        if: inputs.publish
         run: |
           # S'assure de voir les tags publiés, y compris après un checkout réutilisé.
           git fetch --tags --force origin
@@ -127,6 +162,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Connexion au Registre Privé
+        if: inputs.publish
         uses: docker/login-action@v3
         with:
           registry: registry.c-mbk.fr
@@ -155,6 +191,7 @@ jobs:
 
       # Push avec le tag vX.X.X (immuable, référencé par le GitOps) et latest
       - name: Push de l'image Docker
+        if: inputs.publish
         uses: docker/build-push-action@v5
         with:
           context: .
@@ -172,7 +209,7 @@ jobs:
   update-gitops:
     needs: build-and-push
     # always(): without it a skipped `test` job (service without tests) also skips this one.
-    if: always() && needs.build-and-push.result == 'success'
+    if: always() && inputs.publish && needs.build-and-push.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout du repo GitOps
