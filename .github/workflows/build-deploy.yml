@@ -167,6 +167,14 @@ jobs:
       - name: Tests
         run: ${{ inputs.test_command }}
 
+      # Le scanner a besoin d'unzip (absent des images golang/node/dotnet/python), et la clé
+      # d'organisation SonarQube Cloud est le nom de l'organisation GitHub en minuscules.
+      - name: Préparation de l'analyse Sonar
+        if: inputs.sonar && env.SONAR_TOKEN != ''
+        run: |
+          command -v unzip >/dev/null || { apt-get update -qq && apt-get install -y -qq unzip; }
+          echo "SONAR_ORG=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+
       - name: Analyse SonarQube Cloud
         if: inputs.sonar && env.SONAR_TOKEN != ''
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
@@ -174,7 +182,7 @@ jobs:
           SONAR_HOST_URL: https://sonarcloud.io
         with:
           args: >-
-            -Dsonar.organization=${{ github.repository_owner }}
+            -Dsonar.organization=${{ env.SONAR_ORG }}
             -Dsonar.projectKey=${{ github.repository_owner }}_${{ github.event.repository.name }}
             -Dsonar.qualitygate.wait=true
             ${{ inputs.sonar_args }}
