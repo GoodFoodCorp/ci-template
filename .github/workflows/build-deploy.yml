@@ -167,12 +167,15 @@ jobs:
       - name: Tests
         run: ${{ inputs.test_command }}
 
+      # La quality gate bloque les pull requests (publish = false). Sur develop (publish = true)
+      # l'analyse est publiée sans attendre la gate, pour ne pas bloquer un déploiement.
       # Le scanner a besoin d'unzip (absent des images golang/node/dotnet/python), et la clé
       # d'organisation SonarQube Cloud est le nom de l'organisation GitHub en minuscules.
       - name: Préparation de l'analyse Sonar
         if: inputs.sonar && env.SONAR_TOKEN != ''
         run: |
-          command -v unzip >/dev/null || { apt-get update -qq && apt-get install -y -qq unzip; }
+          # unzip et gpg (vérification de la signature du scanner) manquent à certaines images (dotnet/sdk).
+          command -v unzip >/dev/null && command -v gpg >/dev/null || { apt-get update -qq && apt-get install -y -qq unzip gnupg; }
           echo "SONAR_ORG=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
 
       - name: Analyse SonarQube Cloud
@@ -184,7 +187,7 @@ jobs:
           args: >-
             -Dsonar.organization=${{ env.SONAR_ORG }}
             -Dsonar.projectKey=${{ github.repository_owner }}_${{ github.event.repository.name }}
-            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.wait=${{ inputs.publish && 'false' || 'true' }}
             ${{ inputs.sonar_args }}
 
   lint:
