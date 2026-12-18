@@ -33,6 +33,9 @@ jobs:
 | `test_image` | `""` | Image dans laquelle les tests tournent |
 | `test_command` | `""` | Commande de tests ; vide = pas de job de tests |
 | `integration_command` | `""` | Tests d'intégration, lancés dans `test_image` avec un vrai PostgreSQL et un vrai RabbitMQ (`TEST_DATABASE_URL`, `TEST_AMQP_URL`) ; vide = pas de job |
+| `lint_command` | `""` | Linter / analyse statique, lancé dans `test_image` ; vide = pas de job. Bloque le build |
+| `sonar` | `false` | Analyse SonarQube Cloud à la fin du job `test` (nécessite le secret `SONAR_TOKEN`) ; la quality gate bloque le build |
+| `sonar_args` | `""` | Propriétés du scanner en plus, notamment le chemin des rapports de couverture (`-Dsonar.go.coverage.reportPaths=coverage.out`, `-Dsonar.javascript.lcov.reportPaths=coverage/lcov.info`, `-Dsonar.python.coverage.reportPaths=coverage.xml`) |
 | `fail_on_vulnerabilities` | `true` | Bloque la publication si Trivy trouve une faille CRITICAL corrigeable (image, dépendances) ou un secret committé |
 | `publish` | `true` | `false` = vérification seule (pull request) : pas de tag, de push ni de mise à jour GitOps |
 | `verify_deploy` | `false` | `true` = après le commit GitOps, attend que le cluster ait pris la nouvelle image et que le rollout soit prêt (secret `KUBE_CONFIG_B64` requis) |
@@ -76,3 +79,10 @@ correctifs compatibles déplacent `v1` ; une rupture crée `v2`.
 ```
 git tag -f v1 && git push -f origin v1
 ```
+
+## Qualité
+
+- **lint** : job parallèle aux tests, commande libre (`golangci-lint run`, `npm run lint`, `dotnet format --verify-no-changes`, `ruff check .`).
+- **Couverture** : produite par `test_command` (par exemple `go test -coverprofile=coverage.out ./...`) et lue par Sonar via `sonar_args`.
+- **Sonar** : projet `<organisation>_<dépôt>` dans l'organisation SonarQube Cloud du même nom que l'organisation GitHub. Sans `SONAR_TOKEN` (fork), l'étape est sautée.
+- **CodeQL** : activé par dépôt (Settings → Code security → Code scanning, configuration par défaut), hors de ce template.
