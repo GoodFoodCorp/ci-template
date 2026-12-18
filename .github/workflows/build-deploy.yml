@@ -27,6 +27,28 @@ on:
         required: false
         type: string
         default: ""
+      # Lint / analyse statique du langage, lancé dans test_image. Vide = pas de job.
+      # Bloque le build comme les tests.
+      lint_command:
+        description: "Shell command running the linter (empty = no job)"
+        required: false
+        type: string
+        default: ""
+      # Analyse SonarQube Cloud, lancée à la fin du job test (les rapports de couverture
+      # produits par test_command y sont lus). Sans effet si le secret SONAR_TOKEN manque
+      # (PR depuis un fork). Le résultat de la quality gate bloque le build.
+      sonar:
+        description: "Run the SonarQube Cloud analysis after the tests"
+        required: false
+        type: boolean
+        default: false
+      # Propriétés supplémentaires du scanner (-Dsonar.xxx=...), surtout les chemins des
+      # rapports de couverture propres au langage.
+      sonar_args:
+        description: "Extra scanner properties (coverage report paths...)"
+        required: false
+        type: string
+        default: ""
       # Tests d'intégration (vraie base PostgreSQL et vrai RabbitMQ), lancés dans
       # test_image. Vide = pas de job. Variables fournies à la commande:
       #   TEST_DATABASE_URL=postgres://postgres:postgres@postgres:5432/test?sslmode=disable
@@ -65,6 +87,8 @@ on:
         required: false
       KUBE_CONFIG_B64:
         required: false
+      SONAR_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -97,9 +121,14 @@ jobs:
     if: inputs.test_command != ''
     runs-on: ubuntu-latest
     container: ${{ inputs.test_image }}
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - name: Checkout du code applicatif
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Sonar a besoin de l'historique complet (attribution, code nouveau).
+          fetch-depth: ${{ inputs.sonar && 0 || 1 }}
 
       - name: Cache Go
         if: startsWith(inputs.test_image, 'golang')
@@ -137,6 +166,47 @@ jobs:
 
       - name: Tests
         run: ${{ inputs.test_command }}
+
+      - name: Analyse SonarQube Cloud
+        if: inputs.sonar && env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: >-
+            -Dsonar.organization=${{ github.repository_owner }}
+            -Dsonar.projectKey=${{ github.repository_owner }}_${{ github.event.repository.name }}
+            -Dsonar.qualitygate.wait=true
+            ${{ inputs.sonar_args }}
+
+  lint:
+    if: inputs.lint_command != ''
+    runs-on: ubuntu-latest
+    container: ${{ inputs.test_image }}
+    steps:
+      - name: Checkout du code applicatif
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Go
+        if: startsWith(inputs.test_image, 'golang')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /go/pkg/mod
+            ~/.cache/go-build
+          key: deps-go-${{ inputs.app_name }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: deps-go-${{ inputs.app_name }}-
+
+      - name: Cache npm
+        if: startsWith(inputs.test_image, 'node')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: deps-npm-${{ inputs.app_name }}-${{ hashFiles('**/package-lock.json') }}
+          restore-keys: deps-npm-${{ inputs.app_name }}-
+
+      - name: Lint
+        run: ${{ inputs.lint_command }}
 
   integration-test:
     if: inputs.integration_command != ''
@@ -181,9 +251,9 @@ jobs:
         run: ${{ inputs.integration_command }}
 
   build-and-push:
-    needs: [test, integration-test, scan-code]
+    needs: [test, lint, integration-test, scan-code]
     # Runs when the tests passed (or the service declares none) and the code scan passed.
-    if: always() && needs.scan-code.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.integration-test.result == 'success' || needs.integration-test.result == 'skipped')
+    if: always() && needs.scan-code.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.integration-test.result == 'success' || needs.integration-test.result == 'skipped') && (needs.lint.result == 'success' || needs.lint.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
       new_tag: ${{ steps.versioning.outputs.new_tag }}
