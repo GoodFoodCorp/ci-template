@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout du code applicatif
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Scan des dépendances et des secrets (Trivy fs)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -90,7 +90,7 @@ jobs:
     container: ${{ inputs.test_image }}
     steps:
       - name: Checkout du code applicatif
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cache Go
         if: startsWith(inputs.test_image, 'golang')
@@ -138,7 +138,7 @@ jobs:
       new_tag: ${{ steps.versioning.outputs.new_tag }}
     steps:
       - name: Checkout du code applicatif
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ secrets.ORG_PIPELINE_TOKEN || github.token }}
           fetch-depth: 0 # Récupère l'historique complet pour trouver les tags
@@ -255,7 +255,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout du repo GitOps
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: "GoodFoodCorp/k3s-gitops"
           token: ${{ secrets.ORG_PIPELINE_TOKEN }}
