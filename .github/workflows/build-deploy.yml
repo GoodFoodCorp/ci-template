@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout du code applicatif
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Scan des dépendances et des secrets (Trivy fs)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -90,11 +90,11 @@ jobs:
     container: ${{ inputs.test_image }}
     steps:
       - name: Checkout du code applicatif
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Cache Go
         if: startsWith(inputs.test_image, 'golang')
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             /go/pkg/mod
@@ -104,7 +104,7 @@ jobs:
 
       - name: Cache npm
         if: startsWith(inputs.test_image, 'node')
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
           key: deps-npm-${{ inputs.app_name }}-${{ hashFiles('**/package-lock.json') }}
@@ -112,7 +112,7 @@ jobs:
 
       - name: Cache NuGet
         if: contains(inputs.test_image, 'dotnet')
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: deps-nuget-${{ inputs.app_name }}-${{ hashFiles('**/*.csproj') }}
@@ -120,7 +120,7 @@ jobs:
 
       - name: Cache pip
         if: startsWith(inputs.test_image, 'python')
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pip
           key: deps-pip-${{ inputs.app_name }}-${{ hashFiles('**/requirements*.txt') }}
@@ -138,7 +138,7 @@ jobs:
       new_tag: ${{ steps.versioning.outputs.new_tag }}
     steps:
       - name: Checkout du code applicatif
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ secrets.ORG_PIPELINE_TOKEN || github.token }}
           fetch-depth: 0 # Récupère l'historique complet pour trouver les tags
@@ -201,11 +201,11 @@ jobs:
           echo "new_tag=${NEW_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Connexion au Registre Privé
         if: inputs.publish
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: registry.c-mbk.fr
           username: ${{ secrets.REGISTRY_USERNAME }}
@@ -213,7 +213,7 @@ jobs:
 
       # Build local d'abord, pour scanner l'image avant de la publier.
       - name: Build de l'image Docker
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ${{ inputs.dockerfile_path }}
@@ -234,7 +234,7 @@ jobs:
       # Push avec le tag vX.X.X (immuable, référencé par le GitOps) et latest
       - name: Push de l'image Docker
         if: inputs.publish
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ${{ inputs.dockerfile_path }}
@@ -255,7 +255,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout du repo GitOps
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: "GoodFoodCorp/k3s-gitops"
           token: ${{ secrets.ORG_PIPELINE_TOKEN }}
