@@ -27,6 +27,15 @@ on:
         required: false
         type: string
         default: ""
+      # Tests d'intégration (vraie base PostgreSQL et vrai RabbitMQ), lancés dans
+      # test_image. Vide = pas de job. Variables fournies à la commande:
+      #   TEST_DATABASE_URL=postgres://postgres:postgres@postgres:5432/test?sslmode=disable
+      #   TEST_AMQP_URL=amqp://guest:guest@rabbitmq:5672/
+      integration_command:
+        description: "Shell command running the integration tests (empty = no job)"
+        required: false
+        type: string
+        default: ""
       # The image is scanned before it is pushed: a CRITICAL fixable
       # vulnerability blocks the release unless this is false.
       fail_on_vulnerabilities:
@@ -129,10 +138,52 @@ jobs:
       - name: Tests
         run: ${{ inputs.test_command }}
 
+  integration-test:
+    if: inputs.integration_command != ''
+    runs-on: ubuntu-latest
+    container: ${{ inputs.test_image }}
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@postgres:5432/test?sslmode=disable
+      TEST_AMQP_URL: amqp://guest:guest@rabbitmq:5672/
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      rabbitmq:
+        image: rabbitmq:3-alpine
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 10
+    steps:
+      - name: Checkout du code applicatif
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Go
+        if: startsWith(inputs.test_image, 'golang')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /go/pkg/mod
+            ~/.cache/go-build
+          key: deps-go-${{ inputs.app_name }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: deps-go-${{ inputs.app_name }}-
+
+      - name: Tests d'intégration
+        run: ${{ inputs.integration_command }}
+
   build-and-push:
-    needs: [test, scan-code]
+    needs: [test, integration-test, scan-code]
     # Runs when the tests passed (or the service declares none) and the code scan passed.
-    if: always() && needs.scan-code.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    if: always() && needs.scan-code.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.integration-test.result == 'success' || needs.integration-test.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
       new_tag: ${{ steps.versioning.outputs.new_tag }}
