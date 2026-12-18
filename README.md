@@ -34,6 +34,7 @@ jobs:
 | `test_command` | `""` | Commande de tests ; vide = pas de job de tests |
 | `fail_on_vulnerabilities` | `true` | Bloque la publication si Trivy trouve une faille CRITICAL corrigeable (image, dépendances) ou un secret committé |
 | `publish` | `true` | `false` = vérification seule (pull request) : pas de tag, de push ni de mise à jour GitOps |
+| `verify_deploy` | `false` | `true` = après le commit GitOps, attend que le cluster ait pris la nouvelle image et que le rollout soit prêt (secret `KUBE_CONFIG_B64` requis) |
 
 Exemples de `test_command` :
 
@@ -53,6 +54,8 @@ Exemples de `test_command` :
    tag `vX.X.X` et `latest`.
 4. **update-gitops** : remplace l'image dans
    `apps/back/<app_name>/deployment.yaml` par le tag immuable `vX.X.X`.
+5. **verify-deploy** (si `verify_deploy: true`) : `kubectl rollout status` sur
+   le Deployment une fois la nouvelle image en place.
 
 Avec `publish: false`, seuls les jobs 1 à 3 tournent, sans tag ni push.
 
