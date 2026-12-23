@@ -32,7 +32,7 @@ jobs:
 | `build_args` | `""` | Valeurs de build, une `CLÉ=valeur` par ligne (valeurs publiques uniquement : elles finissent dans l'image) |
 | `test_image` | `""` | Image dans laquelle les tests tournent |
 | `test_command` | `""` | Commande de tests ; vide = pas de job de tests |
-| `integration_command` | `""` | Tests d'intégration, lancés dans `test_image` avec un vrai PostgreSQL et un vrai RabbitMQ (`TEST_DATABASE_URL`, `TEST_AMQP_URL`) ; vide = pas de job |
+| `integration_command` | `""` | Tests d'intégration, lancés dans `test_image` avec de vrais PostgreSQL, RabbitMQ, MongoDB et Redis (`TEST_DATABASE_URL`, `TEST_AMQP_URL`, `MONGO_TEST_URI`, `REDIS_TEST_URL`) ; vide = pas de job |
 | `lint_command` | `""` | Linter / analyse statique, lancé dans `test_image` ; vide = pas de job. Bloque le build |
 | `sonar` | `false` | Analyse SonarQube Cloud à la fin du job `test` (nécessite le secret `SONAR_TOKEN`) ; la quality gate bloque le build |
 | `sonar_args` | `""` | Propriétés du scanner en plus, notamment le chemin des rapports de couverture (`-Dsonar.go.coverage.reportPaths=coverage.out`, `-Dsonar.javascript.lcov.reportPaths=coverage/lcov.info`, `-Dsonar.python.coverage.reportPaths=coverage.xml`) |
@@ -53,7 +53,7 @@ Exemples de `test_command` :
 
 1. **scan-code** : Trivy sur le code (dépendances vulnérables, secrets committés).
 2. **test** : tests du service (sauté si `test_command` est vide).
-   **integration-test** (en parallèle, sauté si `integration_command` est vide) : même image, avec des conteneurs PostgreSQL 16 et RabbitMQ 3. Il bloque le build comme `test`.
+   **integration-test** (en parallèle, sauté si `integration_command` est vide) : même image, avec des conteneurs PostgreSQL 16, RabbitMQ 3, MongoDB 7 et Redis 7. Il bloque le build comme `test`.
 3. **build-and-push** : uniquement si les deux jobs précédents passent. L'image
    est construite localement, scannée par Trivy, puis poussée avec le nouveau
    tag `vX.X.X` et `latest`.
