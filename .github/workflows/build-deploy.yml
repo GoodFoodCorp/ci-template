@@ -105,7 +105,9 @@ permissions:
 # Un seul run à la fois par service et par branche. Une PR annule le run
 # précédent ; une publication, elle, n'est jamais interrompue en cours de route.
 concurrency:
-  group: ci-${{ inputs.app_name }}-${{ github.ref }}
+  # L'environnement et publish font partie du groupe : l'analyse Sonar de main (publish: false)
+  # n'annule plus le pipeline prod lancé par le même push.
+  group: ci-${{ inputs.app_name }}-${{ inputs.environment }}-${{ inputs.publish }}-${{ github.ref }}
   cancel-in-progress: ${{ !inputs.publish }}
 
 jobs:
