@@ -38,6 +38,7 @@ jobs:
 | `sonar_args` | `""` | Propriétés du scanner en plus, notamment le chemin des rapports de couverture (`-Dsonar.go.coverage.reportPaths=coverage.out`, `-Dsonar.javascript.lcov.reportPaths=coverage/lcov.info`, `-Dsonar.python.coverage.reportPaths=coverage.xml`) |
 | `fail_on_vulnerabilities` | `true` | Bloque la publication si Trivy trouve une faille CRITICAL corrigeable (image, dépendances) ou un secret committé |
 | `publish` | `true` | `false` = vérification seule (pull request) : pas de tag, de push ni de mise à jour GitOps |
+| `environment` | `dev` | `dev` = `apps/` de k3s-gitops, déployé par Argo CD (et tag `latest`). `recette` / `prod` = seul le tag d'image de `envs/<env>/kustomization.yaml` est mis à jour (rendu Kustomize validé), **rien n'est déployé**. `prod` attend l'approbation de l'environnement GitHub `production` du dépôt appelant |
 | `verify_deploy` | `false` | `true` = après le commit GitOps, attend que le cluster ait pris la nouvelle image et que le rollout soit prêt (secret `KUBE_CONFIG_B64` requis) |
 
 Exemples de `test_command` :
@@ -58,8 +59,10 @@ Exemples de `test_command` :
    est construite localement, scannée par Trivy, puis poussée avec le nouveau
    tag `vX.X.X` et `latest`.
 4. **update-gitops** : remplace l'image dans
-   `apps/back/<app_name>/deployment.yaml` par le tag immuable `vX.X.X`.
-5. **verify-deploy** (si `verify_deploy: true`) : `kubectl rollout status` sur
+   `apps/back/<app_name>/deployment.yaml` par le tag immuable `vX.X.X`
+   (`environment: recette` ou `prod` : dans `envs/<env>/kustomization.yaml`, après
+   validation du rendu ; en prod, après le job **approve-prod**).
+5. **verify-deploy** (si `verify_deploy: true`, `environment: dev` seulement) : `kubectl rollout status` sur
    le Deployment une fois la nouvelle image en place.
 
 Avec `publish: false`, seuls les jobs 1 à 3 tournent, sans tag ni push.

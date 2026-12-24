@@ -70,6 +70,15 @@ on:
         required: false
         type: boolean
         default: true
+      # Environnement visé par la publication :
+      #   dev     = apps/ de k3s-gitops, déployé par Argo CD (comportement historique) ;
+      #   recette = envs/recette/, prod = envs/prod/ : seul le tag d'image est mis à jour
+      #             et le rendu est validé, rien n'est déployé.
+      # prod attend l'approbation de l'environnement GitHub « production » du dépôt appelant.
+      environment:
+        required: false
+        type: string
+        default: "dev"
       # true = attend que le cluster ait déployé la nouvelle image (rollout prêt).
       # Demande le secret KUBE_CONFIG_B64 et un accès réseau à l'API k3s.
       verify_deploy:
@@ -391,15 +400,28 @@ jobs:
           cache-from: type=gha
           tags: |
             registry.c-mbk.fr/${{ steps.string.outputs.app_name_lower }}:${{ steps.versioning.outputs.new_tag }}
-            registry.c-mbk.fr/${{ steps.string.outputs.app_name_lower }}:latest
+            ${{ inputs.environment == 'dev' && format('registry.c-mbk.fr/{0}:latest', steps.string.outputs.app_name_lower) || '' }}
 
   # -------------------------------------------------------------
   # Mise à jour du dépôt GitOps avec le tag vX.X.X
   # -------------------------------------------------------------
-  update-gitops:
+  # Prod : l'image est construite, mais le GitOps n'est mis à jour qu'après
+  # approbation (environnement GitHub « production » du dépôt appelant).
+  approve-prod:
     needs: build-and-push
+    if: always() && inputs.publish && inputs.environment == 'prod' && needs.build-and-push.result == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - run: echo "Mise à jour de envs/prod approuvée"
+
+  update-gitops:
+    needs: [build-and-push, approve-prod]
     # always(): without it a skipped `test` job (service without tests) also skips this one.
-    if: always() && inputs.publish && needs.build-and-push.result == 'success'
+    # approve-prod est ignoré hors prod ; en prod il doit avoir réussi.
+    if: >-
+      always() && inputs.publish && needs.build-and-push.result == 'success'
+      && (needs.approve-prod.result == 'success' || needs.approve-prod.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout du repo GitOps
@@ -410,6 +432,7 @@ jobs:
           ref: "main"
 
       - name: Mettre à jour le tag image dans le deployment.yaml
+        if: inputs.environment == 'dev'
         run: |
           APP_NAME_LOWER=$(echo "${{ inputs.app_name }}" | tr '[:upper:]' '[:lower:]')
           NEW_TAG="${{ needs.build-and-push.outputs.new_tag }}"
@@ -451,12 +474,55 @@ jobs:
             exit 1
           fi
 
+      # recette / prod : le tag se trouve dans envs/<env>/kustomization.yaml (images:).
+      # Rien n'est déployé : le rendu est seulement validé avant le commit.
+      - name: Mettre à jour le tag image dans envs/${{ inputs.environment }}
+        if: inputs.environment != 'dev'
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          case "$ENVIRONMENT" in recette|prod) ;; *) echo "Environnement inconnu : $ENVIRONMENT"; exit 1 ;; esac
+          APP_NAME_LOWER=$(echo "${{ inputs.app_name }}" | tr '[:upper:]' '[:lower:]')
+          NEW_TAG="${{ needs.build-and-push.outputs.new_tag }}"
+          FILE="envs/${ENVIRONMENT}/kustomization.yaml"
+
+          [ -f "$FILE" ] || { echo "Erreur: $FILE introuvable dans le GitOps."; exit 1; }
+          sed -i "/name: registry.c-mbk.fr\/${APP_NAME_LOWER}\$/{n;s|newTag: .*|newTag: ${NEW_TAG}|;}" "$FILE"
+          # sed ne dit rien si l'entrée n'existe pas : on vérifie le résultat.
+          grep -A1 "name: registry.c-mbk.fr/${APP_NAME_LOWER}\$" "$FILE" | grep -q "newTag: ${NEW_TAG}\$" \
+            || { echo "Erreur: pas d'entrée images pour '${APP_NAME_LOWER}' dans $FILE."; exit 1; }
+
+          # Le rendu doit rester valide et contenir la nouvelle image.
+          kubectl kustomize --load-restrictor=LoadRestrictionsNone "envs/${ENVIRONMENT}" \
+            | grep -q "image: registry.c-mbk.fr/${APP_NAME_LOWER}:${NEW_TAG}\$" \
+            || { echo "Erreur: le rendu de envs/${ENVIRONMENT} ne contient pas ${APP_NAME_LOWER}:${NEW_TAG}."; exit 1; }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$FILE"
+          if git diff --staged --quiet; then
+            echo "Le tag $NEW_TAG est déjà appliqué dans $FILE. Rien à commiter."
+            exit 0
+          fi
+          git commit -m "bump(${APP_NAME_LOWER}): ${ENVIRONMENT} image tag to ${NEW_TAG}"
+
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push refusé (tentative ${attempt}), rebase sur main..."
+            sleep $((attempt * 3))
+            git pull --rebase origin main
+          done
+          echo "Erreur: impossible de publier le tag ${NEW_TAG} dans le GitOps."
+          exit 1
+
   # -------------------------------------------------------------
   # Vérification : le cluster a pris la nouvelle image et le rollout est prêt
   # -------------------------------------------------------------
   verify-deploy:
     needs: [build-and-push, update-gitops]
-    if: always() && inputs.publish && inputs.verify_deploy && needs.update-gitops.result == 'success'
+    if: always() && inputs.publish && inputs.verify_deploy && inputs.environment == 'dev' && needs.update-gitops.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Configurer kubectl
