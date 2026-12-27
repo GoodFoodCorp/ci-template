@@ -18,7 +18,7 @@ on:
         default: ""
       # Tests run before anything is built or tagged; empty = no test job.
       test_image:
-        description: "Image the tests run in (e.g. golang:1.26, node:20, mcr.microsoft.com/dotnet/sdk:8.0)"
+        description: "Image the tests run in (e.g. golang:1.26, node:20, mcr.microsoft.com/dotnet/sdk:10.0)"
         required: false
         type: string
         default: ""
