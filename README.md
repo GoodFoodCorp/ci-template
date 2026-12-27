@@ -47,7 +47,7 @@ Exemples de `test_command` :
 |---|---|---|
 | Go | `golang:1.26` | `go vet ./... && go test ./...` |
 | NestJS / React | `node:20` | `npm ci && npm test` |
-| .NET | `mcr.microsoft.com/dotnet/sdk:8.0` | `dotnet test` |
+| .NET | `mcr.microsoft.com/dotnet/sdk:10.0` | `dotnet test` |
 | Python | `python:3.12` | `pip install -r requirements.txt && pytest` |
 
 ## Déroulé
